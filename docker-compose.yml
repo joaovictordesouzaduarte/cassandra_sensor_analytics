@@ -137,7 +137,6 @@ services:
       - '18080:18080'
     networks:
       - sensor_network
-
   spark_worker:
     container_name: spark_worker
     image: my-spark-image

@@ -1,8 +1,13 @@
+# Como rodar?
+spark-submit --packages com.datastax.spark:spark-cassandra-connector_2.12:3.5.1 process_data.py
+
+
 # Gerador de Dados de Sensores
 
 Este projeto contém um script Python para gerar dados simulados de sensores em formato Parquet.
 
 ## Dados Gerados
+
 
 Cada registro contém:
 - `sensor_id`: Identificador único do sensor (ex: sensor_001, sensor_002, ...)
@@ -279,3 +284,7 @@ python generate_sensor_data.py --num-sensors 10 --duration 24 --partitioned
 # Acesse: http://localhost:9001
 ```
 
+
+# Perguntas de negócio
+
+1 - Qual sensor apresentou a maior variação de temperatura em um dia específico?

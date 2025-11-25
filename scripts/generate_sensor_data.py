@@ -221,24 +221,7 @@ def _generate_partitioned_data(
             
             if total_files % 10 == 0:
                 print(f"  Processados {total_files} arquivos...")
-    
-    print(f"\n✓ Dados particionados gerados com sucesso!")
-    print(f"  Diretório base: {output_dir}")
-    print(f"  Formato: {output_format.upper()}")
-    print(f"  Total de arquivos: {total_files}")
-    print(f"  Tamanho total: {total_size / (1024*1024):.2f} MB")
-    print(f"\n  Estrutura criada:")
-    print(f"  {output_dir}/")
-    print(f"    ├── sensor_001/")
-    print(f"    │   ├── {start_time.strftime('%Y-%m-%d-%H')}/")
-    print(f"    │   │   └── {part_filename}")
-    print(f"    │   ├── {(start_time + timedelta(hours=1)).strftime('%Y-%m-%d-%H')}/")
-    print(f"    │   │   └── {part_filename}")
-    print(f"    │   └── ...")
-    print(f"    ├── sensor_002/")
-    print(f"    │   └── ...")
-    print(f"    └── ...")
-    
+        
     # Mostrar exemplo de dados
     example_file = os.path.join(
         output_dir,
