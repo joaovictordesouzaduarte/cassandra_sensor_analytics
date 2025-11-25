@@ -1,0 +1,172 @@
+version: '3.3'
+
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    hostname: minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"  # API
+      - "9001:9001"  # Console Web
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio_data:/data
+    networks:
+      - sensor_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  minio-setup:
+    image: minio/mc:latest
+    container_name: minio-setup
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until (/usr/bin/mc config host add minio http://minio:9000 minioadmin minioadmin) do echo '...waiting...' && sleep 1; done;
+      /usr/bin/mc mb minio/sensores || true;
+      /usr/bin/mc anonymous set download minio/sensores;
+      exit 0;
+      "
+    networks:
+      - sensor_network
+
+  cassandra-1:
+    image: cassandra:latest
+    container_name: cassandra
+    hostname: cassandra
+    ports:
+      - "9042:9042"  # CQL Native Protocol
+      - "7000:7000"  # Inter-node communication
+      - "7001:7001"  # SSL inter-node communication
+      - "7199:7199"  # JMX
+    networks:
+      - sensor_network
+    environment:
+      - CASSANDRA_SEEDS=cassandra,cassandra-2
+      - CASSANDRA_CLUSTER_NAME=sensor_cluster
+      - CASSANDRA_DC=datacenter1
+      - CASSANDRA_RACK=rack1
+      - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
+      - CASSANDRA_NUM_TOKENS=256
+      - MAX_HEAP_SIZE=512M
+      - HEAP_NEWSIZE=128M
+    volumes:
+      - ./scripts/data:/tmp/data
+      # - ./scripts/setup_cassandra.cql:/setup_cassandra.cql
+      # - ./scripts/cassandra-entrypoint.sh:/cassandra-entrypoint.sh
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status | grep -E '^UN'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    # entrypoint: ["./cassandra-entrypoint.sh"]
+  cassandra-2:
+    image: cassandra:latest
+    container_name: cassandra-2
+    hostname: cassandra-2
+    ports:
+      - "9043:9042"  # CQL Native Protocol
+      - "7002:7000"  # Inter-node communication
+      - "7003:7001"  # SSL inter-node communication
+      - "7200:7199"  # JMX
+    networks:
+      - sensor_network
+    depends_on:
+      - cassandra-1
+    environment:
+      - CASSANDRA_SEEDS=cassandra,cassandra-2
+      - CASSANDRA_CLUSTER_NAME=sensor_cluster
+      - CASSANDRA_DC=datacenter1
+      - CASSANDRA_RACK=rack1
+      - CASSANDRA_ENDPOINT_SNITCH=GossipingPropertyFileSnitch
+      - CASSANDRA_NUM_TOKENS=256
+      - MAX_HEAP_SIZE=512M
+      - HEAP_NEWSIZE=128M
+    volumes:
+      - ./scripts/data:/tmp/data
+      # - ./scripts/setup_cassandra.cql:/setup_cassandra.cql
+      # - ./scripts/cassandra-entrypoint.sh:/cassandra-entrypoint.sh
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status | grep -E '^UN'"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    # entrypoint: ["./cassandra-entrypoint.sh"]
+  spark-master:
+    container_name: sparkmaster
+    hostname: spark-master
+    build: .
+    image: my-spark-image
+    entrypoint: ['./spark-entrypoint.sh', 'master']
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080" ]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+    volumes:
+      - ./scripts:/opt/spark/scripts
+      - ./data:/opt/spark/data
+      - spark-logs:/opt/spark/spark-events
+    env_file:
+      - .env.spark
+    ports:
+      - '8080:8080'
+      - '7077:7077'
+    networks:
+      - sensor_network
+  spark-history-server:
+    container_name: spark-history
+    image: my-spark-image
+    entrypoint: ['./spark-entrypoint.sh', 'history']
+    depends_on:
+      - spark-master
+    env_file:
+      - .env.spark
+    volumes:
+      - ./scripts:/opt/spark/scripts
+      - ./data:/opt/spark/data
+      - spark-logs:/opt/spark/spark-events
+    ports:
+      - '18080:18080'
+    networks:
+      - sensor_network
+
+  spark_worker:
+    container_name: spark_worker
+    image: my-spark-image
+    entrypoint: ['./spark-entrypoint.sh', 'worker']
+    depends_on:
+      - spark-master
+    env_file:
+      - .env.spark
+    volumes:
+      - ./scripts:/opt/spark/scripts
+      - ./data:/opt/spark/data
+      - spark-logs:/opt/spark/spark-events
+    environment:
+    - SPARK_MASTER=spark://spark-master:7077
+    - SPARK_WORKER_CORES=4
+    - SPARK_WORKER_MEMORY=4g
+    networks:
+      - sensor_network
+volumes:
+  minio_data:
+    driver: local
+  cassandra_data_1:
+    driver: local
+  cassandra_data_2:
+    driver: local
+  spark-logs:
+    driver: local
+
+networks:
+  sensor_network:
+    driver: bridge
+
